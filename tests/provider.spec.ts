@@ -10,7 +10,7 @@
 import { test } from '@japa/runner'
 import { fileURLToPath } from 'node:url'
 import { configProvider } from '@adonisjs/core'
-import { Locator } from '@boringnode/queue'
+import { Job, Locator } from '@boringnode/queue'
 import { sync } from '@boringnode/queue/drivers/sync_adapter'
 
 import { setupApp } from './helpers.js'
@@ -316,6 +316,38 @@ test.group('Provider', (group) => {
     assert.equal(app.getState(), 'warmed')
     assert.equal(resolvedAdapters, 0)
     assert.isUndefined(Locator.get('ProviderWarmupJob'))
+  })
+
+  test('should accept schedules and dispatches while warming up the app', async ({ assert }) => {
+    let resolvedAdapters = 0
+    await setupApp(
+      'web',
+      {
+        queue: defineConfig({
+          default: 'sync',
+          adapters: {
+            sync: configProvider.create(async () => {
+              resolvedAdapters++
+              return sync()
+            }),
+          },
+        }),
+      },
+      'warmup'
+    )
+
+    let executions = 0
+    class WarmupScheduledJob extends Job {
+      async execute() {
+        executions++
+      }
+    }
+
+    await WarmupScheduledJob.schedule({}).id('warmup-schedule').every('1m').run()
+    await WarmupScheduledJob.dispatch({})
+
+    assert.equal(executions, 0)
+    assert.equal(resolvedAdapters, 0)
   })
 
   test('should resolve the queue manager when booting the app', async ({ assert }) => {
