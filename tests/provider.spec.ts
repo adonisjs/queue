@@ -343,11 +343,21 @@ test.group('Provider', (group) => {
       }
     }
 
+    /**
+     * A pending timer would keep the warmed up app alive until the delay
+     * elapses, since its providers are never shut down
+     */
+    const countTimers = () =>
+      process.getActiveResourcesInfo().filter((resource) => resource === 'Timeout').length
+    const timersBeforeDispatch = countTimers()
+
     await WarmupScheduledJob.schedule({}).id('warmup-schedule').every('1m').run()
     await WarmupScheduledJob.dispatch({})
+    await WarmupScheduledJob.dispatch({}).in('1h')
 
     assert.equal(executions, 0)
     assert.equal(resolvedAdapters, 0)
+    assert.equal(countTimers(), timersBeforeDispatch)
   })
 
   test('should resolve the queue manager when booting the app', async ({ assert }) => {

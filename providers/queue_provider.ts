@@ -9,6 +9,7 @@
 
 import '../src/types/extended.js'
 import { resolveAdapters, resolveHotReload, resolveJobFactory } from '../src/utils.js'
+import type { JobData } from '@boringnode/queue/types'
 import type { ApplicationService } from '@adonisjs/core/types'
 import type { QueueConfig } from '../src/types/main.js'
 
@@ -59,14 +60,27 @@ export default class QueueProvider {
    */
   async #initWithFakeAdapters() {
     const { QueueManager } = await import('@boringnode/queue')
-    const { fake } = await import('@boringnode/queue/drivers/fake_adapter')
+    const { FakeAdapter } = await import('@boringnode/queue/drivers/fake_adapter')
     const config = this.app.config.get<QueueConfig>('queue')
     const logger = await this.app.container.make('logger')
+
+    /**
+     * The fake adapter holds delayed jobs in a timer, which would keep a
+     * warmed up app (and commands like "node ace codegen") alive until the
+     * delay elapses. Delayed jobs are pushed right away instead.
+     */
+    class WarmupAdapter extends FakeAdapter {
+      pushLaterOn(queue: string, job: JobData) {
+        return this.pushOn(queue, job)
+      }
+    }
 
     await QueueManager.init({
       ...config,
       autoLoadJobs: false,
-      adapters: Object.fromEntries(Object.keys(config.adapters).map((name) => [name, fake()])),
+      adapters: Object.fromEntries(
+        Object.keys(config.adapters).map((name) => [name, () => new WarmupAdapter()])
+      ),
       logger: config.logger ?? (logger as any),
     })
   }
