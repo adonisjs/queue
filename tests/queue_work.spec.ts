@@ -10,6 +10,7 @@
 import { test } from '@japa/runner'
 import { fileURLToPath } from 'node:url'
 import { ListLoader } from '@adonisjs/core/ace'
+import { errors } from '@boringnode/queue'
 
 import { setupApp } from './helpers.js'
 import QueueWork from '../commands/queue_work.js'
@@ -64,6 +65,46 @@ test.group('queue:work', (group) => {
 
     assert.equal(command.exitCode, 1)
     assert.equal(ace.exitCode, 1)
+    assert.equal(app.getState(), 'terminated')
+  })
+
+  test('exits with code 1 when a job file throws on import', async ({ assert, fs }) => {
+    await fs.create('jobs/throws_on_import_job.js', `throw new Error('boom')`)
+
+    const app = await setupApp('console', {
+      queue: defineConfig({
+        default: 'sync',
+        adapters: { sync: drivers.sync() },
+        locations: [`${fs.basePath}/jobs/throws_on_import_job.js`],
+      }),
+    })
+
+    const ace = await runQueueWork(app)
+    const command = ace.getMainCommand()!
+
+    assert.equal(command.exitCode, 1)
+    assert.equal(ace.exitCode, 1)
+    assert.instanceOf(command.error, errors.E_JOB_LOAD_FAILED)
+    assert.equal(app.getState(), 'terminated')
+  })
+
+  test('exits with code 1 when a job file has a syntax error', async ({ assert, fs }) => {
+    await fs.create('jobs/syntax_error_job.js', `export default class {`)
+
+    const app = await setupApp('console', {
+      queue: defineConfig({
+        default: 'sync',
+        adapters: { sync: drivers.sync() },
+        locations: [`${fs.basePath}/jobs/syntax_error_job.js`],
+      }),
+    })
+
+    const ace = await runQueueWork(app)
+    const command = ace.getMainCommand()!
+
+    assert.equal(command.exitCode, 1)
+    assert.equal(ace.exitCode, 1)
+    assert.instanceOf(command.error, errors.E_JOB_LOAD_FAILED)
     assert.equal(app.getState(), 'terminated')
   })
 })

@@ -93,7 +93,12 @@ export default class QueueWork extends BaseCommand {
           ? [...new Set(['default', ...Object.keys(config.queues ?? {})])]
           : ['default']
 
-      await queueManager.loadJobs()
+      /**
+       * The worker loads each job file when it starts. A job file that
+       * fails to load throws `E_JOB_LOAD_FAILED`, so the worker does not
+       * start without one of its jobs.
+       */
+      await queueManager.loadJobs(undefined, { strict: true })
 
       this.logger.info(`Starting worker for queues: ${queues.join(', ')}`)
       const jobFactory = resolveJobFactory(config, this.app)
